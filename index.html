@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Camera</title>
+
+<style>
+*{box-sizing:border-box}
+html,body{
+    margin:0;
+    width:100%;
+    height:100%;
+    overflow:hidden;
+    background:#000;
+    font-family:system-ui,sans-serif;
+}
+video{
+    position:fixed;
+    inset:0;
+    width:100%;
+    height:100%;
+    object-fit:cover;
+    background:#000;
+}
+main{
+    position:fixed;
+    inset:0;
+    display:grid;
+    place-content:center;
+    gap:14px;
+    padding:24px;
+    background:#000;
+    z-index:2;
+}
+body.run main{
+    display:none;
+}
+select,button{
+    width:min(82vw,360px);
+    padding:16px;
+    border:none;
+    border-radius:12px;
+    font-size:17px;
+}
+button{
+    background:#fff;
+    color:#000;
+    font-weight:bold;
+}
+select{
+    background:#222;
+    color:#fff;
+}
+small{
+    color:#999;
+    text-align:center;
+}
+</style>
+</head>
+
+<body>
+
+<video id="video" autoplay playsinline muted></video>
+
+<main>
+    <select id="cams">
+        <option>Caricamento...</option>
+    </select>
+
+    <button id="start">
+        VIA
+    </button>
+
+    <small id="msg">
+        Consenti l'accesso alla fotocamera
+    </small>
+</main>
+
+<script>
+
+const video=document.getElementById("video");
+const cams=document.getElementById("cams");
+const msg=document.getElementById("msg");
+
+let stream;
+
+async function openCamera(id){
+
+    if(stream){
+        stream.getTracks().forEach(t=>t.stop());
+    }
+
+    stream=await navigator.mediaDevices.getUserMedia({
+
+        audio:false,
+
+        video:id
+        ?{
+            deviceId:{exact:id}
+        }
+        :{
+            facingMode:{ideal:"environment"},
+            width:{ideal:1920},
+            height:{ideal:1080}
+        }
+
+    });
+
+    video.srcObject=stream;
+    await video.play();
+}
+
+async function load(){
+
+    try{
+
+        await openCamera();
+
+        const devices=(await navigator.mediaDevices.enumerateDevices())
+            .filter(d=>d.kind==="videoinput");
+
+        const current=stream
+            .getVideoTracks()[0]
+            .getSettings().deviceId;
+
+        cams.innerHTML="";
+
+        devices.forEach((d,i)=>{
+
+            const o=document.createElement("option");
+
+            o.value=d.deviceId;
+            o.textContent=d.label || ("Fotocamera "+(i+1));
+
+            if(d.deviceId===current)
+                o.selected=true;
+
+            cams.appendChild(o);
+
+        });
+
+        msg.textContent="Seleziona la fotocamera e premi VIA";
+
+    }catch(e){
+
+        msg.textContent=e.message;
+
+    }
+
+}
+
+document.getElementById("start").onclick=async()=>{
+
+    try{
+
+        await openCamera(cams.value);
+
+        document.body.classList.add("run");
+
+        if(document.documentElement.requestFullscreen){
+            try{
+                await document.documentElement.requestFullscreen();
+            }catch(e){}
+        }
+
+        if(video.webkitEnterFullscreen){
+            try{
+                video.webkitEnterFullscreen();
+            }catch(e){}
+        }
+
+    }catch(e){
+
+        msg.textContent=e.message;
+
+    }
+
+};
+
+load();
+
+</script>
+
+</body>
+</html>
