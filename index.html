@@ -3,21 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Camera</title>
+
+<title>iPhone Camera 16:9</title>
 
 <style>
-*{box-sizing:border-box}
-html,body{
+*{
     margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+html,body{
     width:100%;
     height:100%;
     overflow:hidden;
     background:#000;
-    font-family:system-ui,sans-serif;
+    font-family:-apple-system,BlinkMacSystemFont,sans-serif;
 }
-video{
+
+#video{
     position:fixed;
     inset:0;
     width:100%;
@@ -25,48 +32,64 @@ video{
     object-fit:cover;
     background:#000;
 }
-main{
+
+#ui{
     position:fixed;
     inset:0;
-    display:grid;
-    place-content:center;
-    gap:14px;
-    padding:24px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    gap:18px;
     background:#000;
-    z-index:2;
+    z-index:10;
 }
-body.run main{
+
+body.running #ui{
     display:none;
 }
-select,button{
-    width:min(82vw,360px);
+
+select,
+button{
+    width:320px;
+    max-width:85vw;
     padding:16px;
     border:none;
     border-radius:12px;
-    font-size:17px;
+    font-size:18px;
 }
+
+select{
+    background:#222;
+    color:#fff;
+}
+
 button{
     background:#fff;
     color:#000;
     font-weight:bold;
 }
-select{
-    background:#222;
-    color:#fff;
-}
-small{
+
+#msg{
     color:#999;
     text-align:center;
+    max-width:320px;
 }
 </style>
-</head>
 
+</head>
 <body>
 
-<video id="video" autoplay playsinline muted></video>
+<video
+    id="video"
+    autoplay
+    muted
+    playsinline
+></video>
 
-<main>
-    <select id="cams">
+<div id="ui">
+
+    <select id="cameraList">
         <option>Caricamento...</option>
     </select>
 
@@ -74,50 +97,72 @@ small{
         VIA
     </button>
 
-    <small id="msg">
+    <div id="msg">
         Consenti l'accesso alla fotocamera
-    </small>
-</main>
+    </div>
+
+</div>
 
 <script>
 
 const video=document.getElementById("video");
-const cams=document.getElementById("cams");
+const cameraList=document.getElementById("cameraList");
 const msg=document.getElementById("msg");
 
-let stream;
+let stream=null;
 
-async function openCamera(id){
+async function startCamera(deviceId){
 
     if(stream){
-        stream.getTracks().forEach(t=>t.stop());
+        stream.getTracks().forEach(track=>track.stop());
     }
 
-    stream=await navigator.mediaDevices.getUserMedia({
-
+    const constraints={
         audio:false,
+        video:{
+            deviceId:deviceId ? {exact:deviceId} : undefined,
 
-        video:id
-        ?{
-            deviceId:{exact:id}
-        }
-        :{
-            facingMode:{ideal:"environment"},
-            width:{ideal:1920},
-            height:{ideal:1080}
-        }
+            facingMode:deviceId ? undefined : {
+                ideal:"environment"
+            },
 
-    });
+            width:{
+                ideal:1920
+            },
+
+            height:{
+                ideal:1080
+            },
+
+            aspectRatio:{
+                ideal:16/9
+            },
+
+            frameRate:{
+                ideal:60
+            }
+        }
+    };
+
+    stream=await navigator.mediaDevices.getUserMedia(constraints);
 
     video.srcObject=stream;
+
     await video.play();
+
+    const settings=stream
+        .getVideoTracks()[0]
+        .getSettings();
+
+    console.log(settings);
+
 }
 
-async function load(){
+async function loadDevices(){
 
     try{
 
-        await openCamera();
+        await startCamera();
 
         const devices=(await navigator.mediaDevices.enumerateDevices())
             .filter(d=>d.kind==="videoinput");
@@ -126,61 +171,89 @@ async function load(){
             .getVideoTracks()[0]
             .getSettings().deviceId;
 
-        cams.innerHTML="";
+        cameraList.innerHTML="";
 
-        devices.forEach((d,i)=>{
+        devices.forEach((device,index)=>{
 
-            const o=document.createElement("option");
+            const option=document.createElement("option");
 
-            o.value=d.deviceId;
-            o.textContent=d.label || ("Fotocamera "+(i+1));
+            option.value=device.deviceId;
 
-            if(d.deviceId===current)
-                o.selected=true;
+            option.textContent=
+                device.label ||
+                "Fotocamera "+(index+1);
 
-            cams.appendChild(o);
+            if(device.deviceId===current){
+                option.selected=true;
+            }
+
+            cameraList.appendChild(option);
 
         });
 
-        msg.textContent="Seleziona la fotocamera e premi VIA";
+        const settings=stream
+            .getVideoTracks()[0]
+            .getSettings();
 
-    }catch(e){
+        msg.innerHTML=
+            "Risoluzione: "+
+            settings.width+
+            " × "+
+            settings.height;
 
-        msg.textContent=e.message;
+    }
+    catch(err){
+
+        msg.textContent=err.message;
 
     }
 
 }
 
-document.getElementById("start").onclick=async()=>{
+document
+.getElementById("start")
+.onclick=async()=>{
 
     try{
 
-        await openCamera(cams.value);
+        await startCamera(cameraList.value);
 
-        document.body.classList.add("run");
+        document.body.classList.add("running");
 
         if(document.documentElement.requestFullscreen){
+
             try{
                 await document.documentElement.requestFullscreen();
             }catch(e){}
+
         }
 
         if(video.webkitEnterFullscreen){
+
             try{
                 video.webkitEnterFullscreen();
             }catch(e){}
+
         }
 
-    }catch(e){
+        if(screen.orientation?.lock){
 
-        msg.textContent=e.message;
+            try{
+                await screen.orientation.lock("landscape");
+            }catch(e){}
+
+        }
+
+    }
+    catch(err){
+
+        msg.textContent=err.message;
 
     }
 
 };
 
-load();
+loadDevices();
 
 </script>
 
